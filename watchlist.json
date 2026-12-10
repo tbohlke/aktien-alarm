@@ -1,16 +1,15 @@
 [
-  {"symbol": "APC.DE",  "name": "Apple",            "einstand": 326.05, "stueck": 2,   "isin": "US0378331005"},
-  {"symbol": "MTE.DE",  "name": "Micron",           "einstand": 689.60, "stueck": 3,   "isin": "US5951121038"},
-  {"symbol": "45C.DE",  "name": "CrowdStrike",      "einstand": 245.00, "stueck": 5,   "isin": "US22788C1053"},
-  {"symbol": "FAGR.BR", "name": "Fagron",           "einstand": 26.40,  "stueck": 100, "isin": "BE0003874915"},
-  {"symbol": "SNG.DE",  "name": "Singulus",         "einstand": 50.00,  "stueck": 20,  "isin": "DE000A1681X5"},
-  {"symbol": "DTE.DE",  "name": "Deutsche Telekom", "einstand": 27.00,  "stueck": 20,  "isin": "DE0005557508"},
-
-  {"symbol": "SAP.DE",  "name": "SAP"},
-  {"symbol": "SIE.DE",  "name": "Siemens"},
-  {"symbol": "ALV.DE",  "name": "Allianz"},
-  {"symbol": "RHM.DE",  "name": "Rheinmetall"},
-  {"symbol": "MSFT",    "name": "Microsoft"},
-  {"symbol": "NVDA",    "name": "Nvidia"},
+  {"symbol": "APC.DE", "name": "Apple", "einstand": 326.05, "stueck": 2, "isin": "US0378331005"},
+  {"symbol": "MTE.DE", "name": "Micron", "einstand": 689.6, "stueck": 3, "isin": "US5951121038"},
+  {"symbol": "45C.DE", "name": "CrowdStrike", "einstand": 245.0, "stueck": 5, "isin": "US22788C1053"},
+  {"symbol": "FAGR.BR", "name": "Fagron", "einstand": 26.4, "stueck": 100, "isin": "BE0003874915"},
+  {"symbol": "SNG.DE", "name": "Singulus", "einstand": 50.0, "stueck": 20, "isin": "DE000A1681X5"},
+  {"symbol": "DTE.DE", "name": "Deutsche Telekom", "einstand": 27.0, "stueck": 20, "isin": "DE0005557508"},
+  {"symbol": "SAP.DE", "name": "SAP"},
+  {"symbol": "SIE.DE", "name": "Siemens"},
+  {"symbol": "ALV.DE", "name": "Allianz"},
+  {"symbol": "RHM.DE", "name": "Rheinmetall"},
+  {"symbol": "MSF.DE", "name": "Microsoft"},
+  {"symbol": "NVD.DE", "name": "Nvidia"},
   {"symbol": "EUNL.DE", "name": "iShares MSCI World ETF"}
 ]

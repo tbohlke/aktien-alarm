@@ -96,27 +96,55 @@ def http_get(url, timeout=20):
         return r.read()
 
 
-def hole_kurse(symbol):
-    """Tageskerzen der letzten 1 Jahr + aktueller Kurs von Yahoo Finance."""
-    pfad = "/v8/finance/chart/" + urllib.parse.quote(symbol) + "?range=1y&interval=1d"
+def _yahoo_chart(symbol, spanne="1y"):
+    pfad = "/v8/finance/chart/" + urllib.parse.quote(symbol) + f"?range={spanne}&interval=1d"
     try:
         daten = json.loads(http_get("https://query1.finance.yahoo.com" + pfad))
     except Exception:
         daten = json.loads(http_get("https://query2.finance.yahoo.com" + pfad))
-    res = daten["chart"]["result"][0]
+    return daten["chart"]["result"][0]
+
+
+_fx_cache = {}
+
+
+def wechselkurs_nach_eur(waehrung):
+    """Wie viel EUR ist 1 Einheit der Waehrung wert (aktueller Kurs, z. B. USD -> ca. 0,86)."""
+    if waehrung in ("EUR", "", None):
+        return 1.0
+    faktor = 1.0
+    if waehrung in ("GBp", "GBX"):  # Londoner Kurse in Pence
+        waehrung, faktor = "GBP", 0.01
+    if waehrung not in _fx_cache:
+        meta = _yahoo_chart(f"{waehrung}EUR=X", "5d")["meta"]
+        _fx_cache[waehrung] = meta["regularMarketPrice"]
+    return _fx_cache[waehrung] * faktor
+
+
+def hole_kurse(symbol):
+    """Tageskerzen des letzten Jahres + aktueller Kurs von Yahoo Finance, immer in EUR.
+
+    Am besten nimmt man in der Watchlist ein Euro-Kuerzel (Xetra .DE / Frankfurt .F).
+    Notiert die Aktie in einer anderen Waehrung, wird mit dem aktuellen Wechselkurs umgerechnet.
+    """
+    res = _yahoo_chart(symbol)
     meta = res["meta"]
     q = res["indicators"]["quote"][0]
+    orig = meta.get("currency", "EUR")
+    fx = wechselkurs_nach_eur(orig)
     kerzen = []
     for i in range(len(res.get("timestamp", []))):
         o, h, l, c = q["open"][i], q["high"][i], q["low"][i], q["close"][i]
         if None in (o, h, l, c):
             continue
-        kerzen.append({"o": o, "h": h, "l": l, "c": c})
+        kerzen.append({"o": o * fx, "h": h * fx, "l": l * fx, "c": c * fx})
     return {
         "symbol": symbol,
         "name": meta.get("longName") or meta.get("shortName") or symbol,
-        "waehrung": meta.get("currency", ""),
-        "kurs": meta.get("regularMarketPrice") or kerzen[-1]["c"],
+        "waehrung": "EUR",
+        "original_waehrung": orig,
+        "wechselkurs": fx,
+        "kurs": (meta.get("regularMarketPrice") or q["close"][-1]) * fx,
         "kerzen": kerzen,
     }
 
@@ -514,6 +542,8 @@ def befehl_check(cfg, watchlist, status, still=False):
             if erreicht and not aktiv.get(key):
                 aktiv[key] = jetzt().isoformat(timespec="minutes")
                 nachricht = (f"{text}\nKurs {runde(kurs)} {daten['waehrung']} | {BEGRIFFE[schluessel]} {grenze}\n")
+                if daten.get("original_waehrung") not in ("EUR", None):
+                    nachricht += f"(umgerechnet aus {daten['original_waehrung']}, Kurs {daten['wechselkurs']:.4f})\n"
                 if depot_text(eintrag, kurs):
                     nachricht += depot_text(eintrag, kurs) + "\n"
                 nachricht += f"Trend: {info['kennzahlen']['trend']}, RSI {info['kennzahlen']['rsi']}"
@@ -671,7 +701,7 @@ def main():
         for sym in sys.argv[2:]:
             try:
                 d = hole_kurse(sym)
-                print(f"{sym}: {d['name']} {d['kurs']} {d['waehrung']}")
+                print(f"{sym}: {d['name']} {runde(d['kurs'])} EUR (Original {d['original_waehrung']})")
             except Exception as e:
                 print(f"{sym}: FEHLER {e}")
         return
