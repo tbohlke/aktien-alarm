@@ -201,6 +201,7 @@ def _nasdaq_zahlen(symbol):
         m = re.search(r"([A-Z][a-z]{2} \d{1,2}, \d{4})", text)
         if m:
             return datetime.strptime(m.group(1), "%b %d, %Y").date()
+        _yahoo["fehler_nasdaq"] = "kein Datum: " + json.dumps(d)[:300]
     except Exception as e:
         _yahoo["fehler_nasdaq"] = f"{type(e).__name__}: {getattr(e, 'code', e)}"
     return None
