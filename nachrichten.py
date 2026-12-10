@@ -51,7 +51,7 @@ EREIGNISSE = {
                    "underperform", "underweight"], -1, True, "Analyst senkt Einstufung/Kursziel"),
     "dividende_kuerzung": (["kürzt dividende", "dividende gekürzt", "streicht dividende", "dividende gestrichen",
                             "dividend cut", "cuts dividend", "suspends dividend"], -2, True, "Dividende gekürzt"),
-    "dividende": (["dividende", "dividend", "ausschüttung"], 0.5, False, "Dividende"),
+    "dividende": (["dividende", "dividend", "ausschüttung"], 0, False, "Dividende"),
     "rueckkauf": (["aktienrückkauf", "rückkaufprogramm", "buyback", "share repurchase"],
                   1, False, "Aktienrückkauf"),
     "kapitalerhoehung": (["kapitalerhöhung", "platziert aktien", "neue aktien", "share offering",
@@ -89,8 +89,8 @@ def bewerte_schlagzeile(titel):
             ereignisse.append(key)
             punkte += gewicht
     if not ereignisse:  # nur allgemeine Stimmungswoerter, schwaecher gewichtet
-        punkte += 0.5 * sum(_treffer(t, w) for w in ALLGEMEIN_POS)
-        punkte -= 0.5 * sum(_treffer(t, w) for w in ALLGEMEIN_NEG)
+        punkte += 0.25 * sum(_treffer(t, w) for w in ALLGEMEIN_POS)
+        punkte -= 0.25 * sum(_treffer(t, w) for w in ALLGEMEIN_NEG)
     # "zahlen" allein ist neutral; wenn gut/schlecht erkannt, reicht das spezifische Ereignis
     if "zahlen" in ereignisse and ({"zahlen_gut", "zahlen_schlecht"} & set(ereignisse)):
         ereignisse.remove("zahlen")
@@ -192,7 +192,8 @@ def hole_termine(symbol):
         url = ("https://query2.finance.yahoo.com/v10/finance/quoteSummary/" + urllib.parse.quote(symbol)
                + "?modules=calendarEvents,financialData&crumb=" + urllib.parse.quote(crumb))
         res = json.loads(_get(url, opener))["quoteSummary"]["result"][0]
-    except Exception:
+    except Exception as e:
+        _yahoo["fehler"] = f"{type(e).__name__}: {e} (crumb={'ja' if _yahoo.get('crumb') else 'nein'})"
         return {}
     cal = res.get("calendarEvents", {}) or {}
     fin = res.get("financialData", {}) or {}
