@@ -30,6 +30,9 @@ import xml.etree.ElementTree as ET
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import nachrichten as N  # noqa: E402
+
 BERLIN = ZoneInfo("Europe/Berlin")
 
 
@@ -182,7 +185,7 @@ def runde(x):
     return round(x, 4)
 
 
-def berechne_grenzen(daten, eintrag):
+def berechne_grenzen(daten, eintrag, kontext=None):
     """Leitet Kauf-/Verkaufsgrenzen aus einfachen technischen Regeln ab.
 
     Ohne Bestand (Kauf-Modus):
@@ -192,6 +195,10 @@ def berechne_grenzen(daten, eintrag):
     Mit Bestand (einstand angegeben):
       stop_unter   = max(Einstand - 2 ATR, Kurs - 2,5 ATR)   (nachgezogener Stopp)
       verkauf_ueber = Kursziel: max(60-Tage-Hoch, Einstand + 3 ATR)
+    Nachrichten und Termine (kontext):
+      negative Nachrichtenlage -> Kaufgrenze 1 ATR tiefer, kein Ausbruchs-Kauf, Stop enger (Kurs - 1,5 ATR)
+      positive Nachrichtenlage -> Kaufgrenze 0,5 ATR hoeher, Kursziel 1 ATR hoeher
+      Quartalszahlen in <= 3 Tagen -> Kaufgrenze 0,5 ATR tiefer, Stop enger
     Manuelle Werte in der Watchlist haben immer Vorrang.
     """
     k = daten["kerzen"]
@@ -228,6 +235,40 @@ def berechne_grenzen(daten, eintrag):
         g["kauf_unter"] = max(kandidaten) if kandidaten else kurs - 1.5 * a
         if trend == "aufwaerts":
             g["ausbruch_ueber"] = max(hoch60, kurs) + 0.25 * a
+
+    # --- Nachrichten und Termine einbeziehen
+    kontext = kontext or {}
+    news = kontext.get("news") or {}
+    termine = kontext.get("termine") or {}
+    stimmung = news.get("stimmung", "neutral")
+    anpassungen = []
+    zahlen_bald = termine.get("zahlen_in_tagen") is not None and termine["zahlen_in_tagen"] <= 3
+    zahlen_text = ""
+    if termine.get("zahlen_am"):
+        zahlen_text = datetime.fromisoformat(termine["zahlen_am"]).strftime("%d.%m.")
+    if einstand:
+        if stimmung == "negativ" or zahlen_bald:
+            enger = kurs - 1.5 * a
+            if enger > g["stop_unter"]:
+                g["stop_unter"] = enger
+                grund = "negative Nachrichten" if stimmung == "negativ" else f"Quartalszahlen am {zahlen_text}"
+                anpassungen.append(f"Stop enger gesetzt ({grund})")
+        if stimmung == "positiv":
+            g["verkauf_ueber"] += a
+            anpassungen.append("Kursziel 1 ATR hoeher (positive Nachrichten)")
+    else:
+        if stimmung == "negativ":
+            g["kauf_unter"] -= a
+            g.pop("ausbruch_ueber", None)
+            anpassungen.append("Kaufgrenze 1 ATR tiefer, kein Ausbruchs-Kauf (negative Nachrichten)")
+        elif stimmung == "positiv":
+            hoeher = min(g["kauf_unter"] + 0.5 * a, kurs - 0.75 * a)
+            if hoeher > g["kauf_unter"]:
+                g["kauf_unter"] = hoeher
+                anpassungen.append("Kaufgrenze 0,5 ATR hoeher (positive Nachrichten)")
+        if zahlen_bald:
+            g["kauf_unter"] -= 0.5 * a
+            anpassungen.append(f"Kaufgrenze 0,5 ATR tiefer (Quartalszahlen am {zahlen_text})")
         # Orientierung fuer den Fall eines Kaufs an der Kaufgrenze
         g["stop_nach_kauf"] = g["kauf_unter"] - 2 * a
         g["ziel_nach_kauf"] = max(hoch60, g["kauf_unter"] + 3 * a)
@@ -243,6 +284,17 @@ def berechne_grenzen(daten, eintrag):
         signal.append("RSI ueberkauft")
     if s200 and abs(kurs - s200) / s200 < 0.02:
         signal.append("nahe 200-Tage-Linie")
+    if zahlen_text:
+        signal.append(f"Quartalszahlen am {zahlen_text}")
+    if termine.get("exdividende_am"):
+        signal.append("Ex-Dividende am " + datetime.fromisoformat(termine["exdividende_am"]).strftime("%d.%m."))
+    if termine.get("analysten"):
+        t = f"Analysten: {termine['analysten']}"
+        if termine.get("analysten_kursziel"):
+            t += f", Kursziel {runde(termine['analysten_kursziel'])}"
+            if termine.get("analysten_anzahl"):
+                t += f" ({termine['analysten_anzahl']} Analysten)"
+        signal.append(t)
 
     return {
         "grenzen": {key: runde(v) for key, v in g.items()},
@@ -253,6 +305,9 @@ def berechne_grenzen(daten, eintrag):
             "hoch52": runde(hoch52), "tief52": runde(tief52), "trend": trend,
         },
         "signale": signal,
+        "anpassungen": anpassungen,
+        "nachrichtenlage": news,
+        "termine": termine,
     }
 
 
@@ -312,23 +367,67 @@ ALARM_TEXTE = {
 }
 
 
-def aktualisiere_grenzen(eintrag, status, erzwingen=False):
-    """Berechnet die Grenzen hoechstens einmal pro Tag neu, damit sie tagsueber stabil bleiben."""
+def hole_kontext(eintrag, name):
+    """Schlagzeilen (de+en) der letzten 3 Tage holen und bewerten."""
+    such = eintrag.get("suchbegriff") or name
+    schlag = N.hole_schlagzeilen(such, ("de", "en"))
+    return {"schlagzeilen": schlag, "news": N.fasse_zusammen(schlag)}
+
+
+def aktualisiere_grenzen(eintrag, status, kontext, erzwingen=False):
+    """Berechnet die Grenzen einmal pro Tag neu, und zusaetzlich, wenn sich die Nachrichtenlage aendert."""
     sym = eintrag["symbol"]
     heute = jetzt().date().isoformat()
     alt = status.setdefault("grenzen", {}).get(sym)
     daten = hole_kurse(sym)
-    if erzwingen or not alt or alt.get("datum") != heute:
-        ergebnis = berechne_grenzen(daten, eintrag)
-        status["grenzen"][sym] = {"datum": heute, "name": daten["name"],
+    stimmung = kontext["news"]["stimmung"]
+    if erzwingen or not alt or alt.get("datum") != heute or alt.get("stimmung") != stimmung:
+        if alt and alt.get("datum") == heute and not erzwingen and alt.get("termine") is not None:
+            kontext["termine"] = alt["termine"]
+        else:
+            kontext["termine"] = N.hole_termine(sym)
+        ergebnis = berechne_grenzen(daten, eintrag, kontext)
+        status["grenzen"][sym] = {"datum": heute, "name": daten["name"], "stimmung": stimmung,
                                   "waehrung": daten["waehrung"], **ergebnis}
+        status["grenzen"][sym]["neu_berechnet"] = bool(alt and alt.get("grenzen") != ergebnis["grenzen"])
     else:
         status["grenzen"][sym]["kennzahlen"]["kurs"] = runde(daten["kurs"])
+        status["grenzen"][sym]["nachrichtenlage"] = kontext["news"]
+        status["grenzen"][sym]["neu_berechnet"] = False
         # manuelle Werte aus der Watchlist sofort uebernehmen
         for schluessel in ALARM_TEXTE:
             if eintrag.get(schluessel) is not None:
                 status["grenzen"][sym]["grenzen"][schluessel] = float(eintrag[schluessel])
     return daten, status["grenzen"][sym]
+
+
+def grenzen_kurz(gr):
+    teile = []
+    for k, label in (("kauf_unter", "Kauf <="), ("ausbruch_ueber", "Ausbruch >="),
+                     ("stop_unter", "Stop <="), ("verkauf_ueber", "Ziel >=")):
+        if k in gr:
+            teile.append(f"{label} {gr[k]}")
+    return " | ".join(teile)
+
+
+def lage_kurz(info):
+    lage = info.get("nachrichtenlage") or {}
+    if not lage:
+        return ""
+    t = f"News: {lage.get('stimmung', 'neutral')}"
+    if lage.get("ereignisse"):
+        t += " (" + ", ".join(lage["ereignisse"][:2]) + ")"
+    return t
+
+
+def merke_gesehen(status, sym, schlagzeilen):
+    """Merkt sich gesehene Schlagzeilen. Gibt die neuen zurueck (leer beim allerersten Mal)."""
+    gesehen = status.setdefault("gesehen", {})
+    erstmal = sym not in gesehen
+    alt = gesehen.get(sym, [])
+    neu = [x for x in schlagzeilen if x["id"] not in alt]
+    gesehen[sym] = list(dict.fromkeys(alt + [x["id"] for x in schlagzeilen]))[-300:]
+    return [] if erstmal else neu
 
 
 def yahoo_link(sym):
@@ -340,13 +439,41 @@ def befehl_check(cfg, watchlist, status, still=False):
     gesendet = 0
     for eintrag in watchlist:
         sym = eintrag["symbol"]
+        name = eintrag.get("name") or status.get("grenzen", {}).get(sym, {}).get("name") or sym
         try:
-            daten, info = aktualisiere_grenzen(eintrag, status)
+            kontext = hole_kontext(eintrag, name)
+            daten, info = aktualisiere_grenzen(eintrag, status, kontext)
         except Exception as e:
             print(f"{sym}: Fehler beim Abruf ({e})")
             continue
         kurs = daten["kurs"]
-        name = eintrag.get("name") or info["name"]
+
+        # Sofort-Hinweis bei neuen wichtigen Meldungen (max. 24 h alt)
+        neue = [x for x in merke_gesehen(status, sym, kontext["schlagzeilen"])
+                if x["wichtig"] and x["alter_h"] <= 24]
+        if neue:
+            zeilen_n = []
+            for x in neue[:4]:
+                art = ", ".join(N.EREIGNISSE[e][3] for e in x["ereignisse"] if N.EREIGNISSE[e][2])
+                zeilen_n.append(f"- [{art}] {x['titel']}" + (f" ({x['quelle']})" if x["quelle"] else ""))
+            lage = info["nachrichtenlage"]
+            nachricht = "\n".join(zeilen_n)
+            nachricht += f"\nNachrichtenlage: {lage['stimmung']} (Wert {lage['score']})"
+            nachricht += f"\nKurs {runde(kurs)} {daten['waehrung']}"
+            if info.get("neu_berechnet"):
+                nachricht += "\nGrenzen angepasst: " + grenzen_kurz(info["grenzen"])
+                if info.get("anpassungen"):
+                    nachricht += "\n" + "; ".join(info["anpassungen"])
+            nachricht += "\n" + HINWEIS.replace("Technische Faustregel", "Automatische Stichwort-Auswertung")
+            stark = any(abs(N.EREIGNISSE[e][1]) >= 2 for x in neue for e in x["ereignisse"])
+            print(f"MELDUNG {name}: {len(neue)} neue wichtige Schlagzeile(n)")
+            if not still:
+                try:
+                    sende_push(cfg, f"Wichtige Meldung: {name}", nachricht,
+                               "high" if stark else "default", "newspaper", neue[0]["link"])
+                    gesendet += 1
+                except Exception as e:
+                    print(f"Push fehlgeschlagen: {e}")
         for schluessel, grenze in info["grenzen"].items():
             if schluessel not in ALARM_TEXTE or grenze is None:
                 continue
@@ -360,8 +487,12 @@ def befehl_check(cfg, watchlist, status, still=False):
                              f"Trend: {info['kennzahlen']['trend']}, RSI {info['kennzahlen']['rsi']}")
                 if info["signale"]:
                     nachricht += "\nHinweise: " + ", ".join(info["signale"])
+                if lage_kurz(info):
+                    nachricht += "\n" + lage_kurz(info)
+                if info.get("anpassungen"):
+                    nachricht += "\nBeruecksichtigt: " + "; ".join(info["anpassungen"])
                 if cfg.get("news_in_alarm"):
-                    for n in hole_news(name, cfg.get("sprache_news", "de"), 2):
+                    for n in kontext["schlagzeilen"][:2]:
                         nachricht += "\n- " + n["titel"]
                 nachricht += "\n" + HINWEIS
                 print(f"ALARM {name}: {titel} {kurs} / {grenze}")
@@ -382,13 +513,15 @@ def befehl_vorschlag(cfg, watchlist, status, push=True):
     zeilen = []
     for eintrag in watchlist:
         sym = eintrag["symbol"]
+        name = eintrag.get("name") or status.get("grenzen", {}).get(sym, {}).get("name") or sym
         try:
-            daten, info = aktualisiere_grenzen(eintrag, status, erzwingen=True)
+            kontext = hole_kontext(eintrag, name)
+            daten, info = aktualisiere_grenzen(eintrag, status, kontext, erzwingen=True)
         except Exception as e:
             print(f"{sym}: Fehler beim Abruf ({e})")
             continue
-        info["news"] = hole_news(eintrag.get("name") or info["name"], cfg.get("sprache_news", "de"), 3)
-        zeilen.append((eintrag, info))
+        merke_gesehen(status, sym, kontext["schlagzeilen"])
+        zeilen.append((eintrag, dict(info, news=kontext["schlagzeilen"][:6])))
 
     # Konsole
     print(f"\n{'Aktie':<22}{'Kurs':>10}{'Trend':>12}{'RSI':>6}   Grenzen")
@@ -397,6 +530,8 @@ def befehl_vorschlag(cfg, watchlist, status, push=True):
         gr = ", ".join(f"{k}={v}" for k, v in info["grenzen"].items())
         name = (eintrag.get("name") or info["name"])[:21]
         print(f"{name:<22}{kz['kurs']:>10}{kz['trend']:>12}{(kz['rsi'] or 0):>6}   {gr}")
+        extra = [lage_kurz(info)] + info.get("signale", []) + info.get("anpassungen", [])
+        print(" " * 22 + "  " + " · ".join(x for x in extra if x))
     print("\n" + HINWEIS)
 
     schreibe_bericht(zeilen, cfg)
@@ -407,16 +542,12 @@ def befehl_vorschlag(cfg, watchlist, status, push=True):
         for eintrag, info in zeilen:
             gr = info["grenzen"]
             name = eintrag.get("name") or info["name"]
-            teile = [f"{name} ({info['kennzahlen']['kurs']} {info['waehrung']})"]
-            if "kauf_unter" in gr:
-                teile.append(f"Kauf <= {gr['kauf_unter']}")
-            if "ausbruch_ueber" in gr:
-                teile.append(f"Ausbruch >= {gr['ausbruch_ueber']}")
-            if "stop_unter" in gr:
-                teile.append(f"Stop <= {gr['stop_unter']}")
-            if "verkauf_ueber" in gr:
-                teile.append(f"Ziel >= {gr['verkauf_ueber']}")
-            text.append(" | ".join(teile))
+            zeile = f"{name} ({info['kennzahlen']['kurs']} {info['waehrung']}): {grenzen_kurz(gr)}"
+            extra = [lage_kurz(info)] + [x for x in info.get("signale", []) if x.startswith("Quartalszahlen")]
+            extra = [x for x in extra if x and x != "News: neutral"]
+            if extra:
+                zeile += "\n   " + " · ".join(extra)
+            text.append(zeile)
         text.append(HINWEIS)
         try:
             sende_push(cfg, "Preisalarme: Tagesueberblick", "\n".join(text), "low", "clipboard")
@@ -437,8 +568,15 @@ def schreibe_bericht(zeilen, cfg):
         name = eintrag.get("name") or info["name"]
         gr = "".join(f"<tr><td>{namen.get(k, k)}</td><td class=n>{v} {esc(info['waehrung'])}</td></tr>"
                      for k, v in info["grenzen"].items())
-        news = "".join(f"<li><a href='{esc(n['link'])}'>{esc(n['titel'])}</a></li>"
+        def marke(n):
+            arten = [N.EREIGNISSE[e][3] for e in n.get("ereignisse", [])]
+            farbe = "#1a7f37" if n.get("punkte", 0) > 0 else "#b42318" if n.get("punkte", 0) < 0 else "#667"
+            return f"<b style='color:{farbe}'>[{esc(', '.join(arten))}]</b> " if arten else ""
+        news = "".join(f"<li>{marke(n)}<a href='{esc(n['link'])}'>{esc(n['titel'])}</a>"
+                       f" <small>{esc(n.get('quelle', ''))}, vor {n.get('alter_h', '?')} h</small></li>"
                        for n in info.get("news", []))
+        lage = info.get("nachrichtenlage") or {}
+        anp = "; ".join(info.get("anpassungen", [])) or "keine"
         sig = ", ".join(info["signale"]) or "keine"
         karten.append(f"""
 <section>
@@ -446,7 +584,9 @@ def schreibe_bericht(zeilen, cfg):
   <p class=kurs>{kz['kurs']} {esc(info['waehrung'])} · Trend <b>{kz['trend']}</b> · RSI {kz['rsi']}</p>
   <table>{gr}</table>
   <p class=klein>SMA50 {kz['sma50']} · SMA200 {kz['sma200']} · ATR {kz['atr']} ·
-  60T-Spanne {kz['tief60']} – {kz['hoch60']} · 52W {kz['tief52']} – {kz['hoch52']}<br>Hinweise: {esc(sig)}</p>
+  60T-Spanne {kz['tief60']} – {kz['hoch60']} · 52W {kz['tief52']} – {kz['hoch52']}<br>Hinweise: {esc(sig)}<br>
+  Nachrichtenlage: <b>{esc(lage.get('stimmung', '-'))}</b> (Wert {lage.get('score', '-')}, {lage.get('anzahl', 0)} Meldungen)
+  · Grenzen angepasst: {esc(anp)}</p>
   <ul>{news}</ul>
 </section>""")
     html = f"""<!DOCTYPE html><html lang=de><head><meta charset=utf-8>
@@ -483,8 +623,10 @@ def main():
         print(cfg["ntfy_topic"])
         return
     if befehl == "news":
-        for n in hole_news(" ".join(sys.argv[2:]) or "DAX", cfg.get("sprache_news", "de"), 8):
-            print("-", n["titel"])
+        schlag = N.hole_schlagzeilen(" ".join(sys.argv[2:]) or "DAX", ("de", "en"))
+        for n in schlag:
+            print(f"{n['punkte']:+5.1f} {n['alter_h']:5.1f}h {','.join(n['ereignisse']) or '-':<25} {n['titel']}")
+        print(N.fasse_zusammen(schlag))
         return
     if not watchlist:
         print("watchlist.json ist leer.")

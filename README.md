@@ -1,4 +1,4 @@
-# Aktien-Preisalarm – Anleitung (Version 0.2, läuft in der Cloud)
+# Aktien-Preisalarm – Anleitung (Version 0.3, läuft in der Cloud)
 
 > **Keine Anlageberatung.** Die vorgeschlagenen Grenzen sind einfache technische Faustregeln und können danebenliegen. Kaufen und verkaufen tust du selbst.
 
@@ -9,7 +9,18 @@
    - **Ausbruch über**: das 60-Tage-Hoch plus etwas Puffer (nur im Aufwärtstrend)
    - **Stop-Loss unter** und **Verkauf über** (Kursziel): nur wenn du in der Watchlist einen Einstandspreis einträgst
    - Dazu Trend (50- und 200-Tage-Linie) und RSI als Hinweis
-3. Läuft kostenlos bei **GitHub** (GitHub Actions), auch wenn dein Mac aus ist:
+3. **Wertet Nachrichten und Firmenereignisse aus** (Version 0.3):
+   - Liest zu jeder Aktie die Schlagzeilen der letzten 3 Tage aus Google News, auf Deutsch und Englisch.
+   - Erkennt den Ereignistyp: Quartalszahlen (besser oder schlechter als erwartet), Gewinnwarnung, erhöhte oder gesenkte Prognose, Übernahme/Fusion, Analysten-Hoch- oder -Abstufung, Dividende oder Dividendenkürzung, Aktienrückkauf, Kapitalerhöhung, Ad-hoc-Meldung, Ermittlungen/Klagen, Managementwechsel, Insolvenz.
+   - Berechnet daraus eine Nachrichtenlage (positiv, neutral oder negativ). Neuere Meldungen zählen dabei mehr.
+   - Holt bei Yahoo außerdem den nächsten Termin für Quartalszahlen, den Ex-Dividenden-Tag sowie die Analysten-Empfehlung und das Analysten-Kursziel.
+   - **So verändern sich die Grenzen:**
+     - Bei negativer Nachrichtenlage liegt die Kaufgrenze 1 ATR tiefer, es gibt keinen Ausbruchs-Kauf, und bei Bestand wird der Stop enger gesetzt.
+     - Bei positiver Nachrichtenlage liegt die Kaufgrenze etwas höher, und bei Bestand steigt das Kursziel.
+     - Wenn in den nächsten 3 Tagen Quartalszahlen kommen, liegt die Kaufgrenze vorsichtiger und der Stop enger.
+   - **Sofort-Hinweis:** Erscheint eine neue wichtige Meldung (z. B. Gewinnwarnung, Übernahme, Ad-hoc, Herab- oder Heraufstufung), bekommst du sofort einen Push. Falls sich dadurch die Grenzen ändern, stehen die neuen Grenzen gleich dabei.
+   - Die Auswertung funktioniert über Stichwörter. Ironie oder Verneinungen („keine Gewinnwarnung“) versteht sie nicht. Sieh sie deshalb nur als groben Hinweis.
+4. Läuft kostenlos bei **GitHub** (GitHub Actions), auch wenn dein Mac aus ist:
    - Mo–Fr von 9 bis 22 Uhr (Berliner Zeit) alle 15 Minuten: Kurse prüfen und bei Erreichen einer Grenze einen Push senden (einmal pro Ereignis, kein Dauerfeuer)
    - Mo–Fr um 8:30 Uhr: Tagesüberblick mit allen Grenzen
    GitHub startet geplante Läufe manchmal ein paar Minuten zu spät, das ist normal.
@@ -49,5 +60,5 @@ Eine direkte Verbindung gibt es nicht, weil Trade Republic keine offizielle öff
 ## Kosten und Grenzen
 - ntfy, Yahoo, Google News und GitHub Actions sind kostenlos. Ein privates Repo hat 2.000 Freiminuten im Monat, die App braucht etwa 1.300.
 - Die Kurse können ca. 15 Minuten verzögert sein. Yahoo zeigt Xetra-Kurse, Trade Republic handelt über LS Exchange, deshalb sind kleine Abweichungen normal.
-- Die News werden nur angezeigt, nicht bewertet.
+- Optional: Wenn die Suche nach dem Namen zu viele falsche Treffer liefert (z. B. bei „Apple“), kannst du in der Watchlist einen eigenen Suchbegriff angeben, etwa `"suchbegriff": "Apple Inc"`.
 - Optional per iMessage (nur wenn das Skript auf dem Mac läuft): in `config.json` `"versand": "imessage"` und `"imessage_empfaenger"` setzen.
