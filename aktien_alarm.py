@@ -624,7 +624,7 @@ def befehl_vorschlag(cfg, watchlist, status, push=True):
             text += beob
         text.append("\n" + HINWEIS)
         try:
-            sende_push(cfg, "Preisalarme: Tagesüberblick", "\n".join(text), "low", "clipboard")
+            sende_push(cfg, "Preisalarme: Tagesüberblick", "\n".join(text), "default", "clipboard")
         except Exception as e:
             print(f"Push fehlgeschlagen: {e}")
 
@@ -690,7 +690,7 @@ def main():
 
     if befehl == "test":
         sende_push(cfg, "Aktien-Preisalarm verbunden",
-                   "Wenn du das liest, kommen deine Preisalarme an. " + HINWEIS, "default", "white_check_mark")
+                   "Wenn du das liest, kommen deine Preisalarme an. " + HINWEIS, "high", "white_check_mark")
         ziel = cfg["ntfy_topic"] if cfg.get("versand") == "ntfy" else cfg.get("imessage_empfaenger")
         print(f"Test-Nachricht per {cfg.get('versand')} an {ziel} gesendet.")
         return
