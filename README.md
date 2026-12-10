@@ -13,7 +13,7 @@
    - Liest zu jeder Aktie die Schlagzeilen der letzten 3 Tage aus Google News, auf Deutsch und Englisch.
    - Erkennt den Ereignistyp: Quartalszahlen (besser oder schlechter als erwartet), Gewinnwarnung, erhöhte oder gesenkte Prognose, Übernahme/Fusion, Analysten-Hoch- oder -Abstufung, Dividende oder Dividendenkürzung, Aktienrückkauf, Kapitalerhöhung, Ad-hoc-Meldung, Ermittlungen/Klagen, Managementwechsel, Insolvenz.
    - Berechnet daraus eine Nachrichtenlage (positiv, neutral oder negativ). Neuere Meldungen zählen dabei mehr.
-   - Holt bei Yahoo außerdem den nächsten Termin für Quartalszahlen, den Ex-Dividenden-Tag sowie die Analysten-Empfehlung und das Analysten-Kursziel.
+   - Bei US-Aktien holt die App außerdem den nächsten Termin für Quartalszahlen von nasdaq.com, sobald er feststeht. Termine für deutsche Aktien und Analysten-Kursziele würde Yahoo liefern, Yahoo blockt diese Abfrage aber im Moment aus der Cloud. Die App versucht es trotzdem bei jedem Lauf und nutzt die Daten automatisch, sobald es wieder klappt. Analysten-Hoch- und -Abstufungen erkennt sie unabhängig davon über die Nachrichten.
    - **So verändern sich die Grenzen:**
      - Bei negativer Nachrichtenlage liegt die Kaufgrenze 1 ATR tiefer, es gibt keinen Ausbruchs-Kauf, und bei Bestand wird der Stop enger gesetzt.
      - Bei positiver Nachrichtenlage liegt die Kaufgrenze etwas höher, und bei Bestand steigt das Kursziel.
