@@ -64,6 +64,7 @@ Eine direkte Verbindung gibt es nicht, weil Trade Republic keine offizielle öff
 
 ## Kosten und Grenzen
 - ntfy, Yahoo, Google News und GitHub Actions sind kostenlos. Ein privates Repo hat 2.000 Freiminuten im Monat, die App braucht etwa 1.300.
+- **Alle Kurse, Grenzen und Alarme sind in Euro.** Am besten nimmst du in der Watchlist die Euro-Kürzel von Xetra (`.DE`). Trägst du doch ein Dollar-Kürzel ein (z. B. `MSFT`), rechnet die App mit dem aktuellen Wechselkurs in Euro um und schreibt das im Alarm dazu.
 - Die Kurse können ca. 15 Minuten verzögert sein. Yahoo zeigt Xetra-Kurse, Trade Republic handelt über LS Exchange, deshalb sind kleine Abweichungen normal.
 - Optional: Wenn die Suche nach dem Namen zu viele falsche Treffer liefert (z. B. bei „Apple“), kannst du in der Watchlist einen eigenen Suchbegriff angeben, etwa `"suchbegriff": "Apple Inc"`.
 - Optional per iMessage (nur wenn das Skript auf dem Mac läuft): in `config.json` `"versand": "imessage"` und `"imessage_empfaenger"` setzen.
