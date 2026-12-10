@@ -173,16 +173,37 @@ def _yahoo_opener():
     if "opener" not in _yahoo:
         jar = http.cookiejar.CookieJar()
         opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
-        try:
-            _get("https://fc.yahoo.com", opener, 10)
-        except Exception:
-            pass  # liefert meist 404, setzt aber das Cookie
-        try:
-            _yahoo["crumb"] = _get("https://query1.finance.yahoo.com/v1/test/getcrumb", opener, 10).decode().strip()
-        except Exception:
-            _yahoo["crumb"] = ""
-        _yahoo["opener"] = opener
+        crumb, versuche = "", []
+        for cookie_url in ("https://fc.yahoo.com", "https://finance.yahoo.com/quote/AAPL/"):
+            try:
+                _get(cookie_url, opener, 10)
+            except Exception as e:
+                versuche.append(f"{cookie_url}: {getattr(e, 'code', e)}")
+            for host in ("query2", "query1"):
+                try:
+                    crumb = _get(f"https://{host}.finance.yahoo.com/v1/test/getcrumb", opener, 10).decode().strip()
+                    if crumb and "<" not in crumb:
+                        break
+                    crumb = ""
+                except Exception as e:
+                    versuche.append(f"{host} crumb: {getattr(e, 'code', e)}")
+            if crumb:
+                break
+        _yahoo.update(opener=opener, crumb=crumb, versuche=versuche)
     return _yahoo["opener"], _yahoo["crumb"]
+
+
+def _nasdaq_zahlen(symbol):
+    """Fallback fuer US-Aktien: naechster Zahlen-Termin von nasdaq.com."""
+    try:
+        d = json.loads(_get(f"https://api.nasdaq.com/api/analyst/{urllib.parse.quote(symbol)}/earnings-date"))
+        text = (d.get("data") or {}).get("announcement") or ""
+        m = re.search(r"([A-Z][a-z]{2} \d{1,2}, \d{4})", text)
+        if m:
+            return datetime.strptime(m.group(1), "%b %d, %Y").date()
+    except Exception as e:
+        _yahoo["fehler_nasdaq"] = f"{type(e).__name__}: {getattr(e, 'code', e)}"
+    return None
 
 
 def hole_termine(symbol):
@@ -194,6 +215,11 @@ def hole_termine(symbol):
         res = json.loads(_get(url, opener))["quoteSummary"]["result"][0]
     except Exception as e:
         _yahoo["fehler"] = f"{type(e).__name__}: {e} (crumb={'ja' if _yahoo.get('crumb') else 'nein'})"
+        if "." not in symbol:
+            d = _nasdaq_zahlen(symbol)
+            heute = datetime.now(timezone.utc).date()
+            if d and d >= heute:
+                return {"zahlen_am": d.isoformat(), "zahlen_in_tagen": (d - heute).days}
         return {}
     cal = res.get("calendarEvents", {}) or {}
     fin = res.get("financialData", {}) or {}

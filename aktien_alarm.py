@@ -623,8 +623,9 @@ def main():
         print(cfg["ntfy_topic"])
         return
     if befehl == "termine":
-        for sym in sys.argv[2:] or ["SAP.DE"]:
-            print(sym, N.hole_termine(sym), N._yahoo.get("fehler", ""))
+        for sym in sys.argv[2:] or ["SAP.DE", "AAPL"]:
+            print(sym, N.hole_termine(sym), N._yahoo.get("fehler", ""), N._yahoo.get("fehler_nasdaq", ""))
+        print("Versuche:", N._yahoo.get("versuche"))
         return
     if befehl == "news":
         schlag = N.hole_schlagzeilen(" ".join(sys.argv[2:]) or "DAX", ("de", "en"))
