@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       befehl:
-        description: "test, vorschlag oder check"
+        description: "test, vorschlag oder check (oder: kurs TICKER ...)"
         default: "vorschlag"
 
 permissions:
@@ -48,7 +48,7 @@ jobs:
           elif [ -n "$SCHEDULE" ]; then
             python aktien_alarm.py check --nur-handelszeit
           else
-            python aktien_alarm.py "${BEFEHL:-vorschlag}"
+            python aktien_alarm.py ${BEFEHL:-vorschlag}
           fi
 
       - name: Stand speichern (Branch "status")

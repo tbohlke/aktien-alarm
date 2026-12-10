@@ -336,13 +336,16 @@ def sende_imessage(cfg, titel, text, link=None):
         raise RuntimeError("iMessage fehlgeschlagen: " + (r.stderr or r.stdout).strip())
 
 
+NTFY_PRIO = {"min": 1, "low": 2, "default": 3, "high": 4, "urgent": 5}
+
+
 def sende_ntfy(cfg, titel, text, prio="default", tags="chart_with_upwards_trend", link=None):
-    url = cfg["ntfy_server"].rstrip("/") + "/" + cfg["ntfy_topic"]
-    headers = {"Title": titel.encode("utf-8"), "Priority": prio, "Tags": tags,
-               "Content-Type": "text/plain; charset=utf-8"}
+    daten = {"topic": cfg["ntfy_topic"], "title": titel, "message": text,
+             "priority": NTFY_PRIO.get(prio, 3), "tags": [tags]}
     if link:
-        headers["Click"] = link
-    req = urllib.request.Request(url, data=text.encode("utf-8"), headers=headers, method="POST")
+        daten["click"] = link
+    req = urllib.request.Request(cfg["ntfy_server"].rstrip("/"), data=json.dumps(daten).encode("utf-8"),
+                                 headers={"Content-Type": "application/json"}, method="POST")
     with urllib.request.urlopen(req, timeout=20) as r:
         return r.status
 
@@ -359,12 +362,39 @@ def sende_push(cfg, titel, text, prio="default", tags="chart_with_upwards_trend"
 
 # ---------------------------------------------------------------- Befehle
 
-ALARM_TEXTE = {
-    "kauf_unter": ("KAUF-Zone", "unter", "Kurs ist in die Kaufzone gefallen.", "high", "green_circle"),
-    "ausbruch_ueber": ("AUSBRUCH", "ueber", "Kurs bricht ueber das 60-Tage-Hoch aus.", "high", "rocket"),
-    "stop_unter": ("STOP-LOSS", "unter", "Kurs unter Stopp, Verlust begrenzen?", "urgent", "red_circle"),
-    "verkauf_ueber": ("VERKAUF-Ziel", "ueber", "Kursziel erreicht, Gewinn mitnehmen?", "high", "moneybag"),
+# Einheitliche Begriffe (auch in Bericht und Anleitung)
+BEGRIFFE = {
+    "kauf_unter": "Kaufen unter",
+    "ausbruch_ueber": "Kaufen bei Ausbruch über",
+    "verkauf_ueber": "Verkaufen (Ziel) über",
+    "stop_unter": "Stop-Loss unter",
+    "stop_nach_kauf": "Stop-Loss nach Kauf (Orientierung)",
+    "ziel_nach_kauf": "Verkaufsziel nach Kauf (Orientierung)",
 }
+
+# Schluessel: (Push-Titel, Richtung, Erklaerung, Prioritaet, Symbol)
+ALARM_TEXTE = {
+    "kauf_unter": ("Kaufen", "unter", "Kurs ist unter die Grenze „Kaufen unter“ gefallen.", "high", "green_circle"),
+    "ausbruch_ueber": ("Kaufen (Ausbruch)", "ueber", "Kurs ist über die Grenze „Kaufen bei Ausbruch über“ gestiegen.",
+                       "high", "rocket"),
+    "stop_unter": ("Stop-Loss", "unter", "Kurs ist unter die Grenze „Stop-Loss unter“ gefallen. Verlust begrenzen?",
+                   "urgent", "red_circle"),
+    "verkauf_ueber": ("Verkaufen (Ziel erreicht)", "ueber",
+                      "Kurs ist über die Grenze „Verkaufen (Ziel) über“ gestiegen. Gewinn mitnehmen?", "high", "moneybag"),
+}
+
+
+def depot_text(eintrag, kurs):
+    """z. B. 'Im Depot: 2 Stk. zu 326,05, aktuell +3,2 % (+20,86 EUR)'"""
+    ein = eintrag.get("einstand")
+    if not ein:
+        return ""
+    t = f"Im Depot: {eintrag.get('stueck', '?')} Stk. zu {ein}"
+    proz = (kurs / ein - 1) * 100
+    t += f", aktuell {proz:+.1f} %"
+    if eintrag.get("stueck"):
+        t += f" ({(kurs - ein) * eintrag['stueck']:+.2f})"
+    return t
 
 
 def hole_kontext(eintrag, name):
@@ -403,10 +433,9 @@ def aktualisiere_grenzen(eintrag, status, kontext, erzwingen=False):
 
 def grenzen_kurz(gr):
     teile = []
-    for k, label in (("kauf_unter", "Kauf <="), ("ausbruch_ueber", "Ausbruch >="),
-                     ("stop_unter", "Stop <="), ("verkauf_ueber", "Ziel >=")):
+    for k in ("kauf_unter", "ausbruch_ueber", "stop_unter", "verkauf_ueber"):
         if k in gr:
-            teile.append(f"{label} {gr[k]}")
+            teile.append(f"{BEGRIFFE[k]} {gr[k]}")
     return " | ".join(teile)
 
 
@@ -460,6 +489,8 @@ def befehl_check(cfg, watchlist, status, still=False):
             nachricht = "\n".join(zeilen_n)
             nachricht += f"\nNachrichtenlage: {lage['stimmung']} (Wert {lage['score']})"
             nachricht += f"\nKurs {runde(kurs)} {daten['waehrung']}"
+            if depot_text(eintrag, kurs):
+                nachricht += "\n" + depot_text(eintrag, kurs)
             if info.get("neu_berechnet"):
                 nachricht += "\nGrenzen angepasst: " + grenzen_kurz(info["grenzen"])
                 if info.get("anpassungen"):
@@ -482,9 +513,10 @@ def befehl_check(cfg, watchlist, status, still=False):
             key = f"{sym}:{schluessel}"
             if erreicht and not aktiv.get(key):
                 aktiv[key] = jetzt().isoformat(timespec="minutes")
-                nachricht = (f"{text}\nKurs {runde(kurs)} {daten['waehrung']}, "
-                             f"Grenze {grenze} ({'<=' if richtung == 'unter' else '>='}).\n"
-                             f"Trend: {info['kennzahlen']['trend']}, RSI {info['kennzahlen']['rsi']}")
+                nachricht = (f"{text}\nKurs {runde(kurs)} {daten['waehrung']} | {BEGRIFFE[schluessel]} {grenze}\n")
+                if depot_text(eintrag, kurs):
+                    nachricht += depot_text(eintrag, kurs) + "\n"
+                nachricht += f"Trend: {info['kennzahlen']['trend']}, RSI {info['kennzahlen']['rsi']}"
                 if info["signale"]:
                     nachricht += "\nHinweise: " + ", ".join(info["signale"])
                 if lage_kurz(info):
@@ -538,19 +570,31 @@ def befehl_vorschlag(cfg, watchlist, status, push=True):
     print(f"Bericht: {BERICHT_DATEI}")
 
     if push and zeilen:
-        text = []
-        for eintrag, info in zeilen:
+        def block(eintrag, info):
             gr = info["grenzen"]
             name = eintrag.get("name") or info["name"]
-            zeile = f"{name} ({info['kennzahlen']['kurs']} {info['waehrung']}): {grenzen_kurz(gr)}"
+            kurs = info["kennzahlen"]["kurs"]
+            zeile = f"{name}: {kurs} {info['waehrung']}"
+            if eintrag.get("einstand"):
+                zeile += f" ({(kurs / eintrag['einstand'] - 1) * 100:+.1f} % seit Kauf)"
+            zeile += "\n   " + grenzen_kurz(gr)
             extra = [lage_kurz(info)] + [x for x in info.get("signale", []) if x.startswith("Quartalszahlen")]
             extra = [x for x in extra if x and x != "News: neutral"]
             if extra:
                 zeile += "\n   " + " · ".join(extra)
-            text.append(zeile)
-        text.append(HINWEIS)
+            return zeile
+        depot = [block(e, i) for e, i in zeilen if e.get("einstand")]
+        beob = [block(e, i) for e, i in zeilen if not e.get("einstand")]
+        text = []
+        if depot:
+            text.append("IM DEPOT")
+            text += depot
+        if beob:
+            text.append("\nBEOBACHTUNG")
+            text += beob
+        text.append("\n" + HINWEIS)
         try:
-            sende_push(cfg, "Preisalarme: Tagesueberblick", "\n".join(text), "low", "clipboard")
+            sende_push(cfg, "Preisalarme: Tagesüberblick", "\n".join(text), "low", "clipboard")
         except Exception as e:
             print(f"Push fehlgeschlagen: {e}")
 
@@ -558,12 +602,12 @@ def befehl_vorschlag(cfg, watchlist, status, push=True):
 def schreibe_bericht(zeilen, cfg):
     def esc(s):
         return (str(s).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"))
-    namen = {"kauf_unter": "Kauf unter", "ausbruch_ueber": "Ausbruch über",
-             "stop_unter": "Stop-Loss unter", "verkauf_ueber": "Verkauf über",
-             "stop_nach_kauf": "Stop nach Kauf (Orientierung)",
-             "ziel_nach_kauf": "Ziel nach Kauf (Orientierung)"}
+    namen = BEGRIFFE
     karten = []
-    for eintrag, info in zeilen:
+    zeilen = sorted(zeilen, key=lambda z: not z[0].get("einstand"))
+    for nr, (eintrag, info) in enumerate(zeilen):
+        if nr == 0 or bool(eintrag.get("einstand")) != bool(zeilen[nr - 1][0].get("einstand")):
+            karten.append("<h1>Im Depot</h1>" if eintrag.get("einstand") else "<h1>Beobachtung</h1>")
         kz = info["kennzahlen"]
         name = eintrag.get("name") or info["name"]
         gr = "".join(f"<tr><td>{namen.get(k, k)}</td><td class=n>{v} {esc(info['waehrung'])}</td></tr>"
@@ -582,6 +626,7 @@ def schreibe_bericht(zeilen, cfg):
 <section>
   <h2>{esc(name)} <small>{esc(eintrag['symbol'])}</small></h2>
   <p class=kurs>{kz['kurs']} {esc(info['waehrung'])} · Trend <b>{kz['trend']}</b> · RSI {kz['rsi']}</p>
+  {f"<p class=kurs><b>{esc(depot_text(eintrag, kz['kurs']))}</b></p>" if eintrag.get("einstand") else ""}
   <table>{gr}</table>
   <p class=klein>SMA50 {kz['sma50']} · SMA200 {kz['sma200']} · ATR {kz['atr']} ·
   60T-Spanne {kz['tief60']} – {kz['hoch60']} · 52W {kz['tief52']} – {kz['hoch52']}<br>Hinweise: {esc(sig)}<br>
@@ -599,7 +644,7 @@ table{{width:100%;border-collapse:collapse}} td{{padding:5px 0;border-bottom:1px
 .n{{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}}
 .kurs{{margin:0 0 8px}} .klein{{font-size:.8em;color:#667}} ul{{padding-left:18px;font-size:.85em}}
 .hinweis{{font-size:.8em;color:#a33}}</style></head><body>
-<h1>Preisalarme · {jetzt().strftime('%d.%m.%Y %H:%M')}</h1>
+<p><b>Preisalarme · {jetzt().strftime('%d.%m.%Y %H:%M')}</b></p>
 <p class=hinweis>{HINWEIS} Kurse von Yahoo Finance, können verzögert sein.</p>
 {''.join(karten)}
 </body></html>"""
@@ -621,6 +666,14 @@ def main():
         return
     if befehl == "kanal":
         print(cfg["ntfy_topic"])
+        return
+    if befehl == "kurs":
+        for sym in sys.argv[2:]:
+            try:
+                d = hole_kurse(sym)
+                print(f"{sym}: {d['name']} {d['kurs']} {d['waehrung']}")
+            except Exception as e:
+                print(f"{sym}: FEHLER {e}")
         return
     if befehl == "termine":
         for sym in sys.argv[2:] or ["SAP.DE", "AAPL"]:
