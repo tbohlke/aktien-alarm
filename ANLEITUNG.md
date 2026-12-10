@@ -1,23 +1,25 @@
-# Aktien-Preisalarm – Anleitung (Version 0.3, läuft in der Cloud)
+# Aktien-Preisalarm – Anleitung (Version 0.4, läuft in der Cloud)
 
 > **Keine Anlageberatung.** Die vorgeschlagenen Grenzen sind einfache technische Faustregeln und können danebenliegen. Kaufen und verkaufen tust du selbst.
 
 ## Was die App macht
 1. Holt kostenlos Tageskurse eines Jahres (Yahoo Finance) und aktuelle Schlagzeilen (Google News).
-2. Berechnet für jede Aktie Preisgrenzen:
-   - **Kauf unter**: die nächste Unterstützung unter dem Kurs, also das 20-Tage-Tief oder die 50-Tage-Linie, mindestens 1 ATR entfernt
-   - **Ausbruch über**: das 60-Tage-Hoch plus etwas Puffer (nur im Aufwärtstrend)
-   - **Stop-Loss unter** und **Verkauf über** (Kursziel): nur wenn du in der Watchlist einen Einstandspreis einträgst
+2. Berechnet für jede Aktie Preisgrenzen. In Push, Tagesüberblick und Bericht heißen sie überall gleich:
+   - **Kaufen unter**: die nächste Unterstützung unter dem Kurs, also das 20-Tage-Tief oder die 50-Tage-Linie, mindestens 1 ATR entfernt
+   - **Kaufen bei Ausbruch über**: das 60-Tage-Hoch plus etwas Puffer (nur im Aufwärtstrend)
+   - **Verkaufen (Ziel) über**: das Kursziel für Aktien im Depot
+   - **Stop-Loss unter**: die Verlustbremse für Aktien im Depot
    - Dazu Trend (50- und 200-Tage-Linie) und RSI als Hinweis
+   Die Liste ist in zwei Bereiche geteilt. **Im Depot** stehen die Aktien mit Einstandspreis, für sie gibt es „Verkaufen (Ziel) über“ und „Stop-Loss unter“ sowie Gewinn bzw. Verlust seit dem Kauf. Unter **Beobachtung** stehen die übrigen, für sie gibt es „Kaufen unter“ und „Kaufen bei Ausbruch über“.
 3. **Wertet Nachrichten und Firmenereignisse aus** (Version 0.3):
    - Liest zu jeder Aktie die Schlagzeilen der letzten 3 Tage aus Google News, auf Deutsch und Englisch.
    - Erkennt den Ereignistyp: Quartalszahlen (besser oder schlechter als erwartet), Gewinnwarnung, erhöhte oder gesenkte Prognose, Übernahme/Fusion, Analysten-Hoch- oder -Abstufung, Dividende oder Dividendenkürzung, Aktienrückkauf, Kapitalerhöhung, Ad-hoc-Meldung, Ermittlungen/Klagen, Managementwechsel, Insolvenz.
    - Berechnet daraus eine Nachrichtenlage (positiv, neutral oder negativ). Neuere Meldungen zählen dabei mehr.
    - Bei US-Aktien holt die App außerdem den nächsten Termin für Quartalszahlen von nasdaq.com, sobald er feststeht. Termine für deutsche Aktien und Analysten-Kursziele würde Yahoo liefern, Yahoo blockt diese Abfrage aber im Moment aus der Cloud. Die App versucht es trotzdem bei jedem Lauf und nutzt die Daten automatisch, sobald es wieder klappt. Analysten-Hoch- und -Abstufungen erkennt sie unabhängig davon über die Nachrichten.
    - **So verändern sich die Grenzen:**
-     - Bei negativer Nachrichtenlage liegt die Kaufgrenze 1 ATR tiefer, es gibt keinen Ausbruchs-Kauf, und bei Bestand wird der Stop enger gesetzt.
-     - Bei positiver Nachrichtenlage liegt die Kaufgrenze etwas höher, und bei Bestand steigt das Kursziel.
-     - Wenn in den nächsten 3 Tagen Quartalszahlen kommen, liegt die Kaufgrenze vorsichtiger und der Stop enger.
+     - Bei negativer Nachrichtenlage liegt „Kaufen unter“ 1 ATR tiefer und „Kaufen bei Ausbruch über“ entfällt. Im Depot rückt „Stop-Loss unter“ näher an den Kurs.
+     - Bei positiver Nachrichtenlage liegt „Kaufen unter“ etwas höher. Im Depot steigt „Verkaufen (Ziel) über“.
+     - Wenn in den nächsten 3 Tagen Quartalszahlen kommen, liegt „Kaufen unter“ vorsichtiger und „Stop-Loss unter“ näher am Kurs.
    - **Sofort-Hinweis:** Erscheint eine neue wichtige Meldung (z. B. Gewinnwarnung, Übernahme, Ad-hoc, Herab- oder Heraufstufung), bekommst du sofort einen Push. Falls sich dadurch die Grenzen ändern, stehen die neuen Grenzen gleich dabei.
    - Die Auswertung funktioniert über Stichwörter. Ironie oder Verneinungen („keine Gewinnwarnung“) versteht sie nicht. Sieh sie deshalb nur als groben Hinweis.
 4. Läuft kostenlos bei **GitHub** (GitHub Actions), auch wenn dein Mac aus ist:
@@ -37,13 +39,16 @@
 Pro Aktie gibt es eine Zeile. Die Kürzel sind die von Yahoo Finance: deutsche Aktien mit `.DE` (Xetra), z. B. `SAP.DE`, US-Aktien ohne Endung, z. B. `AAPL`. Das Kürzel findest du auf finance.yahoo.com über die Suche.
 ```json
 [
+  {"symbol": "APC.DE", "name": "Apple", "einstand": 326.05, "stueck": 2},
   {"symbol": "SAP.DE", "name": "SAP"},
-  {"symbol": "NVDA", "name": "Nvidia", "einstand": 120.5},
   {"symbol": "ALV.DE", "name": "Allianz", "kauf_unter": 330, "verkauf_ueber": 400}
 ]
 ```
-- `einstand`: dein Kaufpreis. Dann rechnet die App Stop-Loss und Kursziel aus.
-- `kauf_unter`, `ausbruch_ueber`, `stop_unter`, `verkauf_ueber`: eigene feste Grenzen. Die haben immer Vorrang.
+- **Im Depot**: Trag `einstand` (dein Kaufpreis in EUR) und `stueck` ein. Dann rechnet die App „Stop-Loss unter“ und „Verkaufen (Ziel) über“ aus und zeigt dir Gewinn bzw. Verlust.
+- **Beobachtung**: Lass `einstand` weg. Dann bekommst du „Kaufen unter“ und „Kaufen bei Ausbruch über“.
+- **Verkauft?** Entferne `einstand` und `stueck`, dann steht die Aktie wieder unter Beobachtung. Oder lösch die ganze Zeile.
+- Nimm für Aktien aus Trade Republic am besten das **Euro-Kürzel**, damit Kurs und Einstand zusammenpassen. US-Aktien in Euro findest du über das Xetra- oder Frankfurt-Kürzel, z. B. Apple `APC.DE`, Micron `MTE.DE`, CrowdStrike `45C.DE`. Du kannst mir auch einfach den Trade-Republic-Export schicken, dann trage ich alles ein.
+- Eigene feste Grenzen haben immer Vorrang: `kauf_unter` (Kaufen unter), `ausbruch_ueber` (Kaufen bei Ausbruch über), `verkauf_ueber` (Verkaufen (Ziel) über), `stop_unter` (Stop-Loss unter).
 - Wichtig: Zwischen den Zeilen steht ein Komma, nach der letzten Zeile keins. Nach einem Tippfehler meldet GitHub den Lauf als fehlgeschlagen (rotes X unter „Actions“).
 
 ## Von Hand starten

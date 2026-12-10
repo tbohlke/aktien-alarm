@@ -252,23 +252,23 @@ def berechne_grenzen(daten, eintrag, kontext=None):
             if enger > g["stop_unter"]:
                 g["stop_unter"] = enger
                 grund = "negative Nachrichten" if stimmung == "negativ" else f"Quartalszahlen am {zahlen_text}"
-                anpassungen.append(f"Stop enger gesetzt ({grund})")
+                anpassungen.append(f"Stop-Loss näher an den Kurs ({grund})")
         if stimmung == "positiv":
             g["verkauf_ueber"] += a
-            anpassungen.append("Kursziel 1 ATR hoeher (positive Nachrichten)")
+            anpassungen.append("Verkaufen (Ziel) 1 ATR höher (positive Nachrichten)")
     else:
         if stimmung == "negativ":
             g["kauf_unter"] -= a
             g.pop("ausbruch_ueber", None)
-            anpassungen.append("Kaufgrenze 1 ATR tiefer, kein Ausbruchs-Kauf (negative Nachrichten)")
+            anpassungen.append("Kaufen unter 1 ATR tiefer, kein Kaufen bei Ausbruch (negative Nachrichten)")
         elif stimmung == "positiv":
             hoeher = min(g["kauf_unter"] + 0.5 * a, kurs - 0.75 * a)
             if hoeher > g["kauf_unter"]:
                 g["kauf_unter"] = hoeher
-                anpassungen.append("Kaufgrenze 0,5 ATR hoeher (positive Nachrichten)")
+                anpassungen.append("Kaufen unter 0,5 ATR höher (positive Nachrichten)")
         if zahlen_bald:
             g["kauf_unter"] -= 0.5 * a
-            anpassungen.append(f"Kaufgrenze 0,5 ATR tiefer (Quartalszahlen am {zahlen_text})")
+            anpassungen.append(f"Kaufen unter 0,5 ATR tiefer (Quartalszahlen am {zahlen_text})")
         # Orientierung fuer den Fall eines Kaufs an der Kaufgrenze
         g["stop_nach_kauf"] = g["kauf_unter"] - 2 * a
         g["ziel_nach_kauf"] = max(hoch60, g["kauf_unter"] + 3 * a)
@@ -522,7 +522,7 @@ def befehl_check(cfg, watchlist, status, still=False):
                 if lage_kurz(info):
                     nachricht += "\n" + lage_kurz(info)
                 if info.get("anpassungen"):
-                    nachricht += "\nBeruecksichtigt: " + "; ".join(info["anpassungen"])
+                    nachricht += "\nBerücksichtigt: " + "; ".join(info["anpassungen"])
                 if cfg.get("news_in_alarm"):
                     for n in kontext["schlagzeilen"][:2]:
                         nachricht += "\n- " + n["titel"]
