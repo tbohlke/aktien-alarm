@@ -1,0 +1,67 @@
+name: Preisalarme
+
+on:
+  schedule:
+    # GitHub rechnet in UTC. Das Skript prueft selbst die Berliner Zeit
+    # (Handelszeit Mo-Fr 9:00-22:00, Sommer- und Winterzeit).
+    - cron: "*/15 6-21 * * 1-5"   # Kurse pruefen
+    - cron: "30 6,7 * * 1-5"      # Tagesueberblick um 8:30 Berliner Zeit
+  workflow_dispatch:
+    inputs:
+      befehl:
+        description: "test, vorschlag oder check"
+        default: "vorschlag"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: preisalarm
+  cancel-in-progress: false
+
+jobs:
+  lauf:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Letzten Stand holen
+        run: |
+          if git fetch -q origin status 2>/dev/null; then
+            git show origin/status:status.json > status.json || echo "{}" > status.json
+          else
+            echo "{}" > status.json
+          fi
+
+      - name: Ausfuehren
+        env:
+          SCHEDULE: ${{ github.event.schedule }}
+          BEFEHL: ${{ github.event.inputs.befehl }}
+        run: |
+          if [ "$SCHEDULE" = "30 6,7 * * 1-5" ]; then
+            python aktien_alarm.py vorschlag --nur-um 8
+          elif [ -n "$SCHEDULE" ]; then
+            python aktien_alarm.py check --nur-handelszeit
+          else
+            python aktien_alarm.py "${BEFEHL:-vorschlag}"
+          fi
+
+      - name: Stand speichern (Branch "status")
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p /tmp/stand
+          cp status.json /tmp/stand/
+          [ -f bericht.html ] && cp bericht.html /tmp/stand/ || \
+            (git fetch -q origin status 2>/dev/null && git show origin/status:bericht.html > /tmp/stand/bericht.html) || true
+          cd /tmp/stand
+          git init -q -b status
+          git add .
+          git -c user.name="preisalarm" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -qm "Stand $(TZ=Europe/Berlin date '+%d.%m.%Y %H:%M')"
+          git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" status

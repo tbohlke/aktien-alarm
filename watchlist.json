@@ -1,0 +1,10 @@
+[
+  {"symbol": "SAP.DE",  "name": "SAP"},
+  {"symbol": "SIE.DE",  "name": "Siemens"},
+  {"symbol": "ALV.DE",  "name": "Allianz"},
+  {"symbol": "RHM.DE",  "name": "Rheinmetall"},
+  {"symbol": "AAPL",    "name": "Apple"},
+  {"symbol": "MSFT",    "name": "Microsoft"},
+  {"symbol": "NVDA",    "name": "Nvidia"},
+  {"symbol": "EUNL.DE", "name": "iShares MSCI World ETF"}
+]
