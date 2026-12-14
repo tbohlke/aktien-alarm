@@ -4,8 +4,7 @@ on:
   schedule:
     # GitHub rechnet in UTC. Das Skript prueft selbst die Berliner Zeit
     # (Handelszeit Mo-Fr 9:00-22:00, Sommer- und Winterzeit).
-    - cron: "4,19,34,49 6-21 * * 1-5"   # Kurse pruefen (krumme Minuten: weniger Last bei GitHub)
-    - cron: "27 6,7 * * 1-5"      # Tagesueberblick um 8:30 Berliner Zeit
+    - cron: "4,34 6-21 * * 1-5"   # Reserve, falls die Google-Uhr ausfaellt
   workflow_dispatch:
     inputs:
       befehl:
@@ -43,9 +42,8 @@ jobs:
           SCHEDULE: ${{ github.event.schedule }}
           BEFEHL: ${{ github.event.inputs.befehl }}
         run: |
-          if [ "$SCHEDULE" = "27 6,7 * * 1-5" ]; then
-            python aktien_alarm.py vorschlag --nur-um 8
-          elif [ -n "$SCHEDULE" ]; then
+          # Geplante GitHub-Laeufe sind nur Reserve; der Takt kommt von der Google-Uhr (GOOGLE-UHR.md)
+          if [ -n "$SCHEDULE" ]; then
             python aktien_alarm.py check --nur-handelszeit
           else
             python aktien_alarm.py ${BEFEHL:-vorschlag}
