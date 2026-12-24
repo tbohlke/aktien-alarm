@@ -1,4 +1,4 @@
-# Aktien-Preisalarm – Anleitung (Version 0.4, läuft in der Cloud)
+# Aktien-Preisalarm – Anleitung (Version 0.5, läuft in der Cloud)
 
 > **Keine Anlageberatung.** Die vorgeschlagenen Grenzen sind einfache technische Faustregeln und können danebenliegen. Kaufen und verkaufen tust du selbst.
 
@@ -8,9 +8,18 @@
    - **Kaufen unter**: die nächste Unterstützung unter dem Kurs, also das 20-Tage-Tief oder die 50-Tage-Linie, mindestens 1 ATR entfernt
    - **Kaufen bei Ausbruch über**: das 60-Tage-Hoch plus etwas Puffer (nur im Aufwärtstrend)
    - **Verkaufen (Ziel) über**: das Kursziel für Aktien im Depot
-   - **Stop-Loss unter**: die Verlustbremse für Aktien im Depot
+   - **Stop-Loss unter**: die Verlustbremse für Aktien im Depot. Sie wird nachgezogen (siehe unten).
    - Dazu Trend (50- und 200-Tage-Linie) und RSI als Hinweis
    Die Liste ist in zwei Bereiche geteilt. **Im Depot** stehen die Aktien mit Einstandspreis, für sie gibt es „Verkaufen (Ziel) über“ und „Stop-Loss unter“ sowie Gewinn bzw. Verlust seit dem Kauf. Unter **Beobachtung** stehen die übrigen, für sie gibt es „Kaufen unter“ und „Kaufen bei Ausbruch über“.
+   **Nachgezogener Stop-Loss** (für Aktien im Depot):
+
+   | Art der Aktie (`klasse`) | Stop am Anfang | Stop auf Einstand + Gebühren ab | Danach mitziehen |
+   |---|---|---|---|
+   | ruhig (`ruhig`) | 8 % unter Einstand | +8 % | ab +12 %: 8 % unter Höchstkurs |
+   | normal (`normal`) | 10 % unter Einstand | +10 % | ab +15 %: 10 % unter Höchstkurs |
+   | stark schwankend (`volatil`) | 15 % unter Einstand | +15 % | ab +25 %: 15 % unter Höchstkurs |
+
+   Gemessen wird am höchsten Schlusskurs seit dem Kauf (`gekauft_am`). Der Stop wird nie gesenkt. Wenn er steigt, kommt die Nachricht **„Stop-Loss anheben: …“** mit dem neuen Wert, den du dann selbst bei Trade Republic einträgst. Negative Nachrichten verschieben den Stop nicht, du bekommst dazu nur einen Hinweis. Die Klasse steht in der Watchlist und kann geändert werden. Fehlt sie, schätzt die App sie aus der Schwankung des letzten Jahres.
 3. **Wertet Nachrichten und Firmenereignisse aus** (Version 0.3):
    - Liest zu jeder Aktie die Schlagzeilen der letzten 3 Tage aus Google News, auf Deutsch und Englisch.
    - Erkennt den Ereignistyp: Quartalszahlen (besser oder schlechter als erwartet), Gewinnwarnung, erhöhte oder gesenkte Prognose, Übernahme/Fusion, Analysten-Hoch- oder -Abstufung, Dividende oder Dividendenkürzung, Aktienrückkauf, Kapitalerhöhung, Ad-hoc-Meldung, Ermittlungen/Klagen, Managementwechsel, Insolvenz.
@@ -39,7 +48,7 @@
 Pro Aktie gibt es eine Zeile. Die Kürzel sind die von Yahoo Finance: deutsche Aktien mit `.DE` (Xetra), z. B. `SAP.DE`, US-Aktien ohne Endung, z. B. `AAPL`. Das Kürzel findest du auf finance.yahoo.com über die Suche.
 ```json
 [
-  {"symbol": "APC.DE", "name": "Apple", "einstand": 326.05, "stueck": 2},
+  {"symbol": "APC.DE", "name": "Apple", "einstand": 322.55, "stueck": 4, "gekauft_am": "2026-12-02", "klasse": "normal"},
   {"symbol": "SAP.DE", "name": "SAP"},
   {"symbol": "ALV.DE", "name": "Allianz", "kauf_unter": 330, "verkauf_ueber": 400}
 ]
