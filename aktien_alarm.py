@@ -809,6 +809,16 @@ def main():
             except Exception as e:
                 print(f"{sym}: FEHLER {e}")
         return
+    if befehl == "analyse":
+        # Kennzahlen und Grenzen beliebiger Aktien, ohne Push und ohne Eintrag in die Watchlist
+        for sym in sys.argv[2:]:
+            try:
+                d = hole_kurse(sym)
+                erg = berechne_grenzen(d, {"symbol": sym})
+                print(f"ANALYSE {sym} | {d['name']} | {json.dumps(erg, ensure_ascii=False, default=str)}")
+            except Exception as ex:
+                print(f"ANALYSE {sym}: FEHLER {ex}")
+        return
     if befehl == "suche":
         q = " ".join(sys.argv[2:])
         d = json.loads(http_get("https://query2.finance.yahoo.com/v1/finance/search?quotesCount=10&newsCount=0&q="
