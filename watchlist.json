@@ -25,5 +25,6 @@
   {"symbol": "RHM.DE", "name": "Rheinmetall"},
   {"symbol": "MSF.DE", "name": "Microsoft"},
   {"symbol": "NVD.DE", "name": "Nvidia"},
-  {"symbol": "EUNL.DE", "name": "iShares MSCI World ETF"}
+  {"symbol": "EUNL.DE", "name": "iShares MSCI World ETF"},
+  {"symbol": "ANT", "name": "Anthropic", "isin": "US03703U1079", "suchbegriff": "Anthropic PBC"}
 ]
