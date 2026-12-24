@@ -18,7 +18,7 @@
   {"symbol": "HBC1.DE", "name": "HSBC", "einstand": 14.684, "stueck": 100, "isin": "GB0005405286", "gekauft_am": "2026-12-23", "klasse": "normal"},
   {"symbol": "VACN.SW", "name": "VAT Group", "einstand": 512.2, "stueck": 3, "isin": "CH0311864901", "gekauft_am": "2026-12-17", "klasse": "volatil"},
   {"symbol": "SEA.TO", "name": "Seabridge Gold", "einstand": 22.3, "stueck": 10, "isin": "CA8119271028", "gekauft_am": "2026-12-23", "klasse": "volatil"},
-  {"symbol": "MIM.V", "name": "MiMedia", "einstand": 0.0521, "stueck": 2000, "isin": "CA60250B1067", "gekauft_am": "2026-12-23", "klasse": "volatil"},
+  {"symbol": "MIM.V", "name": "MiMedia", "einstand": 0.0522, "stueck": 1000, "isin": "CA60250B1067", "gekauft_am": "2026-12-23", "klasse": "volatil"},
   {"symbol": "SAP.DE", "name": "SAP"},
   {"symbol": "SIE.DE", "name": "Siemens"},
   {"symbol": "ALV.DE", "name": "Allianz"},
