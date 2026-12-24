@@ -106,13 +106,13 @@ def _get(url, opener=None, timeout=20):
     return (opener.open(req, timeout=timeout) if opener else urllib.request.urlopen(req, timeout=timeout)).read()
 
 
-def hole_schlagzeilen(suchbegriff, sprachen=("de",), max_alter_h=72, anzahl=15):
+def hole_schlagzeilen(suchbegriff, sprachen=("de",), max_alter_h=72, anzahl=15, zusatz_an=True):
     """Schlagzeilen der letzten max_alter_h Stunden aus Google News, beide Sprachen gemischt."""
     jetzt = datetime.now(timezone.utc)
     alle, gesehen = [], set()
     for sprache in sprachen:
         land = "DE" if sprache == "de" else "US"
-        zusatz = " Aktie" if sprache == "de" else " stock"
+        zusatz = (" Aktie" if sprache == "de" else " stock") if zusatz_an else ""
         url = ("https://news.google.com/rss/search?q=" + urllib.parse.quote(suchbegriff + zusatz + " when:3d")
                + f"&hl={sprache}&gl={land}&ceid={land}:{sprache}")
         try:

@@ -26,5 +26,6 @@
   {"symbol": "MSF.DE", "name": "Microsoft"},
   {"symbol": "NVD.DE", "name": "Nvidia"},
   {"symbol": "EUNL.DE", "name": "iShares MSCI World ETF"},
-  {"symbol": "ANT", "name": "Anthropic", "isin": "US03703U1079", "suchbegriff": "Anthropic PBC"}
+  {"symbol": "ANT", "name": "Anthropic", "isin": "US03703U1079", "suchbegriff": "Anthropic PBC"},
+  {"symbol": "GC=F", "name": "Gold (Feinunze)", "suchbegriff": "Goldpreis"}
 ]

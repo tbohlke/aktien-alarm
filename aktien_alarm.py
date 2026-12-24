@@ -434,7 +434,8 @@ def depot_text(eintrag, kurs):
 def hole_kontext(eintrag, name):
     """Schlagzeilen (de+en) der letzten 3 Tage holen und bewerten."""
     such = eintrag.get("suchbegriff") or name
-    schlag = N.hole_schlagzeilen(such, ("de", "en"))
+    rohstoff = eintrag["symbol"].endswith("=F")  # z. B. Gold: ohne "Aktie"/"stock" suchen
+    schlag = N.hole_schlagzeilen(such, ("de", "en"), zusatz_an=not rohstoff)
     return {"schlagzeilen": schlag, "news": N.fasse_zusammen(schlag)}
 
 
