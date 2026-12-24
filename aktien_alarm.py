@@ -137,7 +137,8 @@ def hole_kurse(symbol):
         o, h, l, c = q["open"][i], q["high"][i], q["low"][i], q["close"][i]
         if None in (o, h, l, c):
             continue
-        kerzen.append({"o": o * fx, "h": h * fx, "l": l * fx, "c": c * fx})
+        tag = datetime.fromtimestamp(res["timestamp"][i], BERLIN).date().isoformat()
+        kerzen.append({"t": tag, "o": o * fx, "h": h * fx, "l": l * fx, "c": c * fx})
     return {
         "symbol": symbol,
         "name": meta.get("longName") or meta.get("shortName") or symbol,
@@ -221,7 +222,7 @@ def berechne_grenzen(daten, eintrag, kontext=None):
                      (20-Tage-Tief oder SMA50), mindestens 1 ATR unter Kurs
       ausbruch_ueber = 60-Tage-Hoch + 0,25 ATR (Kauf auf Ausbruch, nur im Aufwaertstrend)
     Mit Bestand (einstand angegeben):
-      stop_unter   = max(Einstand - 2 ATR, Kurs - 2,5 ATR)   (nachgezogener Stopp)
+      stop_unter   = nachgezogener Stop-Loss nach Schwankungsklasse (siehe STOP_REGELN)
       verkauf_ueber = Kursziel: max(60-Tage-Hoch, Einstand + 3 ATR)
     Nachrichten und Termine (kontext):
       negative Nachrichtenlage -> Kaufgrenze 1 ATR tiefer, kein Ausbruchs-Kauf, Stop enger (Kurs - 1,5 ATR)
@@ -235,6 +236,12 @@ def berechne_grenzen(daten, eintrag, kontext=None):
     a = atr(k) or kurs * 0.02
     s20, s50, s200 = sma(closes, 20), sma(closes, 50), sma(closes, 200)
     r = rsi(closes)
+    renditen = [math.log(closes[i] / closes[i - 1]) for i in range(max(1, len(closes) - 250), len(closes))
+                if closes[i - 1] > 0]
+    vola = None
+    if len(renditen) > 20:
+        mittel = sum(renditen) / len(renditen)
+        vola = math.sqrt(sum((x - mittel) ** 2 for x in renditen) / (len(renditen) - 1)) * math.sqrt(252) * 100
     tief20 = min(x["l"] for x in k[-20:])
     hoch60 = max(x["h"] for x in k[-60:])
     tief60 = min(x["l"] for x in k[-60:])
@@ -254,7 +261,6 @@ def berechne_grenzen(daten, eintrag, kontext=None):
     g = {}
     einstand = eintrag.get("einstand")
     if einstand:
-        g["stop_unter"] = max(einstand - 2 * a, kurs - 2.5 * a)
         g["verkauf_ueber"] = max(hoch60, einstand + 3 * a)
         if g["verkauf_ueber"] <= kurs:  # Ziel schon erreicht -> naechstes Ziel
             g["verkauf_ueber"] = kurs + 2 * a
@@ -275,12 +281,11 @@ def berechne_grenzen(daten, eintrag, kontext=None):
     if termine.get("zahlen_am"):
         zahlen_text = datetime.fromisoformat(termine["zahlen_am"]).strftime("%d.%m.")
     if einstand:
-        if stimmung == "negativ" or zahlen_bald:
-            enger = kurs - 1.5 * a
-            if enger > g["stop_unter"]:
-                g["stop_unter"] = enger
-                grund = "negative Nachrichten" if stimmung == "negativ" else f"Quartalszahlen am {zahlen_text}"
-                anpassungen.append(f"Stop-Loss näher an den Kurs ({grund})")
+        # Der Stop-Loss wird wegen Nachrichten bewusst NICHT enger gesetzt (sonst zu fruehe Verkaeufe).
+        if stimmung == "negativ":
+            anpassungen.append("Achtung: negative Nachrichtenlage, Stop-Loss im Blick behalten")
+        if zahlen_bald:
+            anpassungen.append(f"Achtung: Quartalszahlen am {zahlen_text}, Kurssprung möglich")
         if stimmung == "positiv":
             g["verkauf_ueber"] += a
             anpassungen.append("Verkaufen (Ziel) 1 ATR höher (positive Nachrichten)")
@@ -331,6 +336,7 @@ def berechne_grenzen(daten, eintrag, kontext=None):
             "sma20": runde(s20), "sma50": runde(s50), "sma200": runde(s200),
             "tief20": runde(tief20), "tief60": runde(tief60), "hoch60": runde(hoch60),
             "hoch52": runde(hoch52), "tief52": runde(tief52), "trend": trend,
+            "vola": round(vola, 1) if vola else None,
         },
         "signale": signal,
         "anpassungen": anpassungen,
@@ -432,6 +438,68 @@ def hole_kontext(eintrag, name):
     return {"schlagzeilen": schlag, "news": N.fasse_zusammen(schlag)}
 
 
+# Nachgezogener Stop-Loss je Schwankungsklasse:
+#   start:  Stop am Anfang (x % unter Einstand)
+#   be_ab:  ab diesem Gewinn (vom Hoechstkurs aus) kommt der Stop auf Einstand + Gebuehren
+#   zieh_ab: ab diesem Gewinn zieht der Stop mit, x % unter dem Hoechstkurs
+STOP_REGELN = {
+    "ruhig":   {"start": 8,  "be_ab": 8,  "zieh_ab": 12, "abstand": 8},
+    "normal":  {"start": 10, "be_ab": 10, "zieh_ab": 15, "abstand": 10},
+    "volatil": {"start": 15, "be_ab": 15, "zieh_ab": 25, "abstand": 15},
+}
+KLASSEN_NAME = {"ruhig": "ruhig", "normal": "normal", "volatil": "stark schwankend"}
+GEBUEHR_JE_ORDER = 1.0  # Trade Republic
+
+
+def schwankungsklasse(eintrag, vola):
+    if eintrag.get("klasse") in STOP_REGELN:
+        return eintrag["klasse"]
+    if vola is None:
+        return "normal"
+    if vola < 25:
+        return "ruhig"
+    if vola < 40:
+        return "normal"
+    return "volatil"
+
+
+def nachgezogener_stop(eintrag, daten, status, vola):
+    """Stop-Loss aus Einstand und Hoechstkurs seit Kauf. Wird nie gesenkt."""
+    sym, ein = eintrag["symbol"], float(eintrag["einstand"])
+    klasse = schwankungsklasse(eintrag, vola)
+    regel = STOP_REGELN[klasse]
+    seit = eintrag.get("gekauft_am", "")
+    schluss = [k["c"] for k in daten["kerzen"] if k.get("t", "") >= seit] if seit else []
+    hoechst = max(schluss + [daten["kurs"], ein])
+    alt = status.setdefault("stops", {}).get(sym) or {}
+    if alt.get("einstand") != ein:  # neue Position oder Nachkauf -> neu beginnen
+        alt = {}
+    hoechst = max(hoechst, alt.get("hoechst", 0))
+    gewinn = (hoechst / ein - 1) * 100
+    stop, phase = ein * (1 - regel["start"] / 100), f"Start: {regel['start']} % unter Einstand"
+    if gewinn >= regel["be_ab"]:
+        stueck = eintrag.get("stueck") or 1
+        stop, phase = ein + 2 * GEBUEHR_JE_ORDER / stueck, "auf Einstand + Gebühren"
+    if gewinn >= regel["zieh_ab"]:
+        zieh = hoechst * (1 - regel["abstand"] / 100)
+        if zieh > stop:
+            stop, phase = zieh, f"zieht mit: {regel['abstand']} % unter Höchstkurs"
+    stop = max(stop, alt.get("stop", 0))  # nie senken
+    neu = {"einstand": ein, "hoechst": round(hoechst, 4), "stop": round(stop, 4), "klasse": klasse,
+           "phase": phase, "gemeldet": alt.get("gemeldet")}
+    status["stops"][sym] = neu
+    return neu
+
+
+def setze_stop(eintrag, daten, info, status):
+    if not eintrag.get("einstand"):
+        return
+    st = nachgezogener_stop(eintrag, daten, status, info["kennzahlen"].get("vola"))
+    info["stop_info"] = st
+    if eintrag.get("stop_unter") is None:
+        info["grenzen"]["stop_unter"] = runde(st["stop"])
+
+
 def aktualisiere_grenzen(eintrag, status, kontext, erzwingen=False):
     """Berechnet die Grenzen einmal pro Tag neu, und zusaetzlich, wenn sich die Nachrichtenlage aendert."""
     sym = eintrag["symbol"]
@@ -456,7 +524,37 @@ def aktualisiere_grenzen(eintrag, status, kontext, erzwingen=False):
         for schluessel in ALARM_TEXTE:
             if eintrag.get(schluessel) is not None:
                 status["grenzen"][sym]["grenzen"][schluessel] = float(eintrag[schluessel])
+    setze_stop(eintrag, daten, status["grenzen"][sym], status)
     return daten, status["grenzen"][sym]
+
+
+def melde_stop_anheben(cfg, eintrag, info, status, still=False):
+    """Schickt 'Stop-Loss anheben', wenn der berechnete Stop ueber dem zuletzt gemeldeten liegt."""
+    st = info.get("stop_info")
+    if not st or eintrag.get("stop_unter") is not None:
+        return 0
+    if st.get("gemeldet") is None:  # erster Lauf: Startwert merken, steht im Tagesueberblick
+        status["stops"][eintrag["symbol"]]["gemeldet"] = st["stop"]
+        return 0
+    if st["stop"] <= st["gemeldet"] * 1.002:
+        return 0
+    name = eintrag.get("name") or info["name"]
+    kurs = info["kennzahlen"]["kurs"]
+    text = (f"Stop-Loss bei {name} auf {runde(st['stop'])} EUR anheben (bisher {runde(st['gemeldet'])}).\n"
+            f"Kurs {kurs} EUR, Höchstkurs seit Kauf {runde(st['hoechst'])}, Einstand {st['einstand']} "
+            f"({(kurs / st['einstand'] - 1) * 100:+.1f} %).\n"
+            f"Regel ({KLASSEN_NAME[st['klasse']]}): {st['phase']}. Der Stop wird nie gesenkt.\n"
+            "Bitte selbst bei Trade Republic ändern.\n" + HINWEIS)
+    print(f"STOP ANHEBEN {name}: {st['gemeldet']} -> {st['stop']}")
+    if still:
+        return 0
+    try:
+        sende_push(cfg, f"Stop-Loss anheben: {name}", text, "high", "arrow_up", yahoo_link(eintrag["symbol"]))
+    except Exception as e:
+        print(f"Push fehlgeschlagen: {e}")
+        return 0
+    status["stops"][eintrag["symbol"]]["gemeldet"] = st["stop"]
+    return 1
 
 
 def grenzen_kurz(gr):
@@ -533,6 +631,7 @@ def befehl_check(cfg, watchlist, status, still=False):
                     gesendet += 1
                 except Exception as e:
                     print(f"Push fehlgeschlagen: {e}")
+        gesendet += melde_stop_anheben(cfg, eintrag, info, status, still)
         for schluessel, grenze in info["grenzen"].items():
             if schluessel not in ALARM_TEXTE or grenze is None:
                 continue
@@ -583,6 +682,7 @@ def befehl_vorschlag(cfg, watchlist, status, push=True):
             print(f"{sym}: Fehler beim Abruf ({e})")
             continue
         merke_gesehen(status, sym, kontext["schlagzeilen"])
+        melde_stop_anheben(cfg, eintrag, info, status, not push)
         zeilen.append((eintrag, dict(info, news=kontext["schlagzeilen"][:6])))
 
     # Konsole
@@ -608,6 +708,9 @@ def befehl_vorschlag(cfg, watchlist, status, push=True):
             if eintrag.get("einstand"):
                 zeile += f" ({(kurs / eintrag['einstand'] - 1) * 100:+.1f} % seit Kauf)"
             zeile += "\n   " + grenzen_kurz(gr)
+            if info.get("stop_info"):
+                st = info["stop_info"]
+                zeile += f" ({KLASSEN_NAME[st['klasse']]}, {st['phase']})"
             extra = [lage_kurz(info)] + [x for x in info.get("signale", []) if x.startswith("Quartalszahlen")]
             extra = [x for x in extra if x and x != "News: neutral"]
             if extra:
@@ -657,6 +760,7 @@ def schreibe_bericht(zeilen, cfg):
   <h2>{esc(name)} <small>{esc(eintrag['symbol'])}</small></h2>
   <p class=kurs>{kz['kurs']} {esc(info['waehrung'])} · Trend <b>{kz['trend']}</b> · RSI {kz['rsi']}</p>
   {f"<p class=kurs><b>{esc(depot_text(eintrag, kz['kurs']))}</b></p>" if eintrag.get("einstand") else ""}
+  {f"<p class=klein>Stop-Loss: {esc(KLASSEN_NAME[info['stop_info']['klasse']])} · {esc(info['stop_info']['phase'])} · Höchstkurs seit Kauf {runde(info['stop_info']['hoechst'])} · Schwankung {kz.get('vola')} % p.a.</p>" if info.get("stop_info") else ""}
   <table>{gr}</table>
   <p class=klein>SMA50 {kz['sma50']} · SMA200 {kz['sma200']} · ATR {kz['atr']} ·
   60T-Spanne {kz['tief60']} – {kz['hoch60']} · 52W {kz['tief52']} – {kz['hoch52']}<br>Hinweise: {esc(sig)}<br>
@@ -704,6 +808,15 @@ def main():
                 print(f"{sym}: {d['name']} {runde(d['kurs'])} EUR (Original {d['original_waehrung']})")
             except Exception as e:
                 print(f"{sym}: FEHLER {e}")
+        return
+    if befehl == "klassen":
+        for e in watchlist:
+            try:
+                d = hole_kurse(e["symbol"])
+                v = berechne_grenzen(d, e)["kennzahlen"]["vola"]
+                print(f"KLASSE {e.get('name')}: Schwankung {v} % -> {schwankungsklasse(e, v)}")
+            except Exception as ex:
+                print(f"KLASSE {e.get('name')}: FEHLER {ex}")
         return
     if befehl == "termine":
         for sym in sys.argv[2:] or ["SAP.DE", "AAPL"]:
