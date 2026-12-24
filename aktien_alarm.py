@@ -495,6 +495,10 @@ def nachgezogener_stop(eintrag, daten, status, vola):
 def setze_stop(eintrag, daten, info, status):
     if not eintrag.get("einstand"):
         return
+    if eintrag.get("ohne_stop"):  # bewusst ohne Stop-Loss: keine Stop-Alarme, keine Stop-Meldungen
+        info["grenzen"].pop("stop_unter", None)
+        info.pop("stop_info", None)
+        return
     st = nachgezogener_stop(eintrag, daten, status, info["kennzahlen"].get("vola"))
     info["stop_info"] = st
     if eintrag.get("stop_unter") is None:
