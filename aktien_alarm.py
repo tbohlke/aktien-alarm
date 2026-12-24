@@ -809,6 +809,13 @@ def main():
             except Exception as e:
                 print(f"{sym}: FEHLER {e}")
         return
+    if befehl == "suche":
+        q = " ".join(sys.argv[2:])
+        d = json.loads(http_get("https://query2.finance.yahoo.com/v1/finance/search?quotesCount=10&newsCount=0&q="
+                                + urllib.parse.quote(q)))
+        for x in d.get("quotes", []):
+            print(f"TREFFER {x.get('symbol')} | {x.get('shortname') or x.get('longname')} | {x.get('exchange')} | {x.get('quoteType')}")
+        return
     if befehl == "klassen":
         for e in watchlist:
             try:
