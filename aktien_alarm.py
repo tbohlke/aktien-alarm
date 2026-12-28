@@ -146,6 +146,8 @@ def hole_kurse(symbol):
         "original_waehrung": orig,
         "wechselkurs": fx,
         "kurs": (meta.get("regularMarketPrice") or q["close"][-1]) * fx,
+        "kurs_zeit": datetime.fromtimestamp(meta["regularMarketTime"], BERLIN).strftime("%d.%m. %H:%M")
+                     if meta.get("regularMarketTime") else "",
         "kerzen": kerzen,
     }
 
@@ -820,7 +822,7 @@ def main():
             try:
                 d = hole_kurse(sym)
                 erg = berechne_grenzen(d, {"symbol": sym})
-                print(f"ANALYSE {sym} | {d['name']} | {json.dumps(erg, ensure_ascii=False, default=str)}")
+                print(f"ANALYSE {sym} | {d['name']} | {d['kurs_zeit']} | Schluss {[(k['t'][5:], runde(k['c'])) for k in d['kerzen'][-6:]]} | {json.dumps(erg, ensure_ascii=False, default=str)}")
             except Exception as ex:
                 print(f"ANALYSE {sym}: FEHLER {ex}")
         return
