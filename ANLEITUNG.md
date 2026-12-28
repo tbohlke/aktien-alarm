@@ -57,6 +57,7 @@ Pro Aktie gibt es eine Zeile. Die Kürzel sind die von Yahoo Finance: deutsche A
 - **Beobachtung**: Lass `einstand` weg. Dann bekommst du „Kaufen unter“ und „Kaufen bei Ausbruch über“.
 - **Verkauft?** Entferne `einstand` und `stueck`, dann steht die Aktie wieder unter Beobachtung. Oder lösch die ganze Zeile.
 - Nimm für Aktien aus Trade Republic am besten das **Euro-Kürzel**, damit Kurs und Einstand zusammenpassen. US-Aktien in Euro findest du über das Xetra- oder Frankfurt-Kürzel, z. B. Apple `APC.DE`, Micron `MTE.DE`, CrowdStrike `45C.DE`. Du kannst mir auch einfach den Trade-Republic-Export schicken, dann trage ich alles ein.
+- `"ohne_stop": true`: Die Aktie bleibt im Depot, aber ohne Stop-Loss, also ohne Stop-Alarme und ohne „Stop-Loss anheben“.
 - Eigene feste Grenzen haben immer Vorrang: `kauf_unter` (Kaufen unter), `ausbruch_ueber` (Kaufen bei Ausbruch über), `verkauf_ueber` (Verkaufen (Ziel) über), `stop_unter` (Stop-Loss unter).
 - Wichtig: Zwischen den Zeilen steht ein Komma, nach der letzten Zeile keins. Nach einem Tippfehler meldet GitHub den Lauf als fehlgeschlagen (rotes X unter „Actions“).
 

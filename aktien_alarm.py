@@ -434,7 +434,8 @@ def depot_text(eintrag, kurs):
 def hole_kontext(eintrag, name):
     """Schlagzeilen (de+en) der letzten 3 Tage holen und bewerten."""
     such = eintrag.get("suchbegriff") or name
-    schlag = N.hole_schlagzeilen(such, ("de", "en"))
+    rohstoff = eintrag["symbol"].endswith("=F")  # z. B. Gold: ohne "Aktie"/"stock" suchen
+    schlag = N.hole_schlagzeilen(such, ("de", "en"), zusatz_an=not rohstoff)
     return {"schlagzeilen": schlag, "news": N.fasse_zusammen(schlag)}
 
 
@@ -493,6 +494,10 @@ def nachgezogener_stop(eintrag, daten, status, vola):
 
 def setze_stop(eintrag, daten, info, status):
     if not eintrag.get("einstand"):
+        return
+    if eintrag.get("ohne_stop"):  # bewusst ohne Stop-Loss: keine Stop-Alarme, keine Stop-Meldungen
+        info["grenzen"].pop("stop_unter", None)
+        info.pop("stop_info", None)
         return
     st = nachgezogener_stop(eintrag, daten, status, info["kennzahlen"].get("vola"))
     info["stop_info"] = st
